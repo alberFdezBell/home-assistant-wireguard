@@ -9,6 +9,7 @@ import io.homeassistant.companion.android.util.UrlUtil
 import io.homeassistant.companion.android.util.compose.webview.EXTERNAL_AUTH_QUERY_PARAM
 import io.homeassistant.companion.android.util.hasSameOrigin
 import io.homeassistant.companion.android.util.sensitive
+import io.homeassistant.companion.android.wireguard.network.SmartVpnController
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -33,6 +34,7 @@ private const val MORE_INFO_ENTITY_ID_QUERY_PARAM = "more-info-entity-id"
 class FrontendUrlManager @Inject constructor(
     private val serverManager: ServerManager,
     private val sessionManager: ServerSessionManager,
+    private val smartVpnController: SmartVpnController? = null,
 ) {
 
     /**
@@ -72,7 +74,9 @@ class FrontendUrlManager @Inject constructor(
         serverManager.activateServer(actualServerId)
 
         var targetConsumed = false
-        serverManager.connectionStateProvider(actualServerId).urlFlow().collect { urlState ->
+        val urlSource = smartVpnController?.smartUrlFlow(actualServerId)
+            ?: serverManager.connectionStateProvider(actualServerId).urlFlow()
+        urlSource.collect { urlState ->
             val currentTarget = if (targetConsumed) FrontendTarget.Default else target
 
             val result = handleUrlState(

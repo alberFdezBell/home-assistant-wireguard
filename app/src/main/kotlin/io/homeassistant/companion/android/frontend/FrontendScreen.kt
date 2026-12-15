@@ -105,6 +105,8 @@ import io.homeassistant.companion.android.util.compose.HAPreviews
 import io.homeassistant.companion.android.util.compose.media.player.HAMediaPlayer
 import io.homeassistant.companion.android.util.compose.webview.HAWebView
 import io.homeassistant.companion.android.util.sensitive
+import io.homeassistant.companion.android.wireguard.network.VpnTransitionState
+import io.homeassistant.companion.android.wireguard.ui.VpnTransitionBanner
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import timber.log.Timber
@@ -155,6 +157,7 @@ internal fun FrontendScreen(
     val screenOrientation by viewModel.screenOrientation.collectAsStateWithLifecycle()
     val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
     val improvScanRequested by viewModel.improvScanRequested.collectAsStateWithLifecycle()
+    val vpnTransitionState by viewModel.vpnTransitionState.collectAsStateWithLifecycle()
 
     // The fullscreen View handed over by the WebView is Activity-scoped. Keep it in screen
     // state so it does not leak across configuration changes via the ViewModel.
@@ -220,6 +223,7 @@ internal fun FrontendScreen(
         onPipReadinessChanged = onPipReadinessChanged,
         improvScanRequested = improvScanRequested,
         processImprovScanRequests = viewModel::processImprovScanRequests,
+        vpnTransitionState = vpnTransitionState,
         modifier = modifier,
     )
 }
@@ -270,6 +274,7 @@ internal fun FrontendScreenContent(
     improvScanRequested: Boolean = false,
     processImprovScanRequests: suspend () -> Unit = {},
     prepareUrlLoad: suspend (String) -> Unit = {},
+    vpnTransitionState: VpnTransitionState = VpnTransitionState.Idle,
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     val content = (viewState as? FrontendViewState.Content)
@@ -327,6 +332,8 @@ internal fun FrontendScreenContent(
             onExoPlayerFullscreenChanged = onExoPlayerFullscreenChanged,
             onPipReadinessChanged = onPipReadinessChanged,
         )
+
+        VpnTransitionBanner(transitionState = vpnTransitionState)
 
         ImprovOverlay(
             state = (viewState as? FrontendViewState.Content)?.improvUiState,
