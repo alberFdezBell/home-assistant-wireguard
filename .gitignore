@@ -374,3 +374,10 @@ merged_results.sarif
 !.claude/skills
 !.claude/settings.json
 .cursor
+
+# Security & WireGuard fork secrets (never commit)
+*.keystore
+*.jks
+*.p12
+*.conf
+.env*
