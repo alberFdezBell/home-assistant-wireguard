@@ -1,0 +1,140 @@
+name: Weekly Upstream Sync & Release
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and check for updates
+        id: upstream
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/home-assistant/android.git || git remote set-url upstream https://github.com/home-assistant/android.git
+          git fetch upstream main
+          NEW_COMMITS=$(git rev-list HEAD..upstream/main --count)
+          UPSTREAM_SHA=$(git rev-parse --short upstream/main)
+          echo "new_commits=${NEW_COMMITS}" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
+          if [ "$NEW_COMMITS" -eq 0 ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Rebase onto upstream/main
+        id: rebase
+        if: steps.upstream.outputs.should_build == 'true'
+        continue-on-error: true
+        run: |
+          if [ "${{ steps.upstream.outputs.new_commits }}" -gt 0 ]; then
+            git rebase upstream/main
+            git push --force-with-lease origin HEAD:main
+          else
+            echo "No new upstream commits; manual dispatch build."
+          fi
+
+      - name: Abort rebase and alert on conflict
+        if: steps.rebase.outcome == 'failure'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+        run: |
+          git rebase --abort || true
+          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_IDS:-}" ]; then
+            MSG="⚠️ Conflicto al sincronizar ${{ github.repository }} con upstream/main (${{ steps.upstream.outputs.upstream_sha }}). Requiere revisión manual."
+            IFS=',' read -ra IDS <<< "$TELEGRAM_CHAT_IDS"
+            for RAW_ID in "${IDS[@]}"; do
+              CHAT_ID=$(echo "$RAW_ID" | xargs)
+              [ -z "$CHAT_ID" ] && continue
+              curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                -d "chat_id=${CHAT_ID}" \
+                --data-urlencode "text=${MSG}" \
+                -d "disable_web_page_preview=true" > /dev/null
+            done
+          fi
+          exit 1
+
+      - name: Set up JDK 25
+        if: steps.upstream.outputs.should_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        if: steps.upstream.outputs.should_build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed minimalRelease APK
+        if: steps.upstream.outputs.should_build == 'true'
+        id: build
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: /tmp/release.keystore
+        run: |
+          cp .github/mock-google-services.json app/google-services.json
+          echo "$SIGNING_KEY_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          ./gradlew :app:assembleMinimalRelease --no-daemon
+
+          BASE_TAG="$(date -u +%Y.%m.%d)-wg"
+          TAG="$BASE_TAG"
+          COUNTER=1
+          while git rev-parse "$TAG" >/dev/null 2>&1; do
+            TAG="${BASE_TAG}.${COUNTER}"
+            COUNTER=$((COUNTER + 1))
+          done
+
+          APK_SRC=$(find app/build/outputs/apk/minimal/release -name "*.apk" | head -n 1)
+          APK_NAME="home-assistant-wireguard-${TAG}.apk"
+          cp "$APK_SRC" "/tmp/${APK_NAME}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=/tmp/${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        if: steps.upstream.outputs.should_build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.build.outputs.tag }}"
+          APK_PATH="${{ steps.build.outputs.apk_path }}"
+          gh release create "$TAG" "$APK_PATH" \
+            --title "Home Assistant WireGuard $TAG" \
+            --notes "Actualización oficial de Home Assistant (upstream ${{ steps.upstream.outputs.upstream_sha }}) con cliente WireGuard integrado."
+
+      - name: Notify Telegram recipients
+        if: steps.upstream.outputs.should_build == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+        run: |
+          TAG="${{ steps.build.outputs.tag }}"
+          APK_NAME="${{ steps.build.outputs.apk_name }}"
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${APK_NAME}"
+          MSG=$'Nueva versión de Home Assistant disponible (oficial)\nVersión: '"${TAG}"$'\n'"${APK_URL}"
+          IFS=',' read -ra IDS <<< "$TELEGRAM_CHAT_IDS"
+          for RAW_ID in "${IDS[@]}"; do
+            CHAT_ID=$(echo "$RAW_ID" | xargs)
+            [ -z "$CHAT_ID" ] && continue
+            curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${CHAT_ID}" \
+              --data-urlencode "text=${MSG}" \
+              -d "disable_web_page_preview=true" > /dev/null
+          done

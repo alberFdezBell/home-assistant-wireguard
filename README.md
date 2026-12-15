@@ -1,5 +1,7 @@
 # Home Assistant Companion for Android
 
+> **Fork con WireGuard embebido:** Consulta la guía completa en [README_WIREGUARD.md](README_WIREGUARD.md).
+
 [![Build Status](https://github.com/home-assistant/android/actions/workflows/onPush.yml/badge.svg)](https://github.com/home-assistant/android/actions/workflows/onPush.yml)
 [![E2E Status](https://github.com/home-assistant/android/actions/workflows/e2e.yml/badge.svg)](https://github.com/home-assistant/android/actions/workflows/e2e.yml)
 [![Play Store](https://img.shields.io/badge/Play%20Store-Download-blue?logo=google-play)](https://play.google.com/store/apps/details?id=io.homeassistant.companion.android)

@@ -9,6 +9,7 @@ import io.homeassistant.companion.android.util.UrlUtil
 import io.homeassistant.companion.android.util.compose.webview.EXTERNAL_AUTH_QUERY_PARAM
 import io.homeassistant.companion.android.util.hasSameOrigin
 import io.homeassistant.companion.android.util.sensitive
+import io.homeassistant.companion.android.wireguard.network.SmartVpnController
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,7 @@ class FrontendUrlManager @Inject constructor(
     private val serverManager: ServerManager,
     private val sessionManager: ServerSessionManager,
     private val classifyServerPath: ClassifyServerPathUseCase,
+    private val smartVpnController: SmartVpnController? = null,
 ) {
 
     /**
@@ -78,7 +80,9 @@ class FrontendUrlManager @Inject constructor(
 
         var targetConsumed = false
         // A new URL cancels the handling of the previous one, which can be waiting for the server
-        val results = serverManager.connectionStateProvider(actualServerId).urlFlow().mapLatest { urlState ->
+        val urlSource = smartVpnController?.smartUrlFlow(actualServerId)
+            ?: serverManager.connectionStateProvider(actualServerId).urlFlow()
+        val results = urlSource.mapLatest { urlState ->
             val currentTarget = if (targetConsumed) FrontendTarget.Default else target
 
             val result = handleUrlState(

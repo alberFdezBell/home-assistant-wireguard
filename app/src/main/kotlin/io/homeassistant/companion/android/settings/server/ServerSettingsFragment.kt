@@ -40,6 +40,7 @@ import io.homeassistant.companion.android.settings.url.ExternalUrlFragment
 import io.homeassistant.companion.android.settings.websocket.WebsocketSettingFragment
 import io.homeassistant.companion.android.util.QuestUtil
 import io.homeassistant.companion.android.util.applyBottomSafeDrawingInsets
+import io.homeassistant.companion.android.wireguard.ui.WireGuardSettingsFragment
 import java.net.URLEncoder
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -189,6 +190,18 @@ class ServerSettingsFragment :
                 }
                 return@setOnPreferenceClickListener true
             }
+        }
+
+        findPreference<Preference>("connection_wireguard_vpn")?.setOnPreferenceClickListener {
+            parentFragmentManager.commit {
+                replace(
+                    R.id.content,
+                    WireGuardSettingsFragment::class.java,
+                    Bundle().apply { putInt(WireGuardSettingsFragment.EXTRA_SERVER, serverId) },
+                )
+                addToBackStack(getString(commonR.string.wireguard_vpn_title))
+            }
+            return@setOnPreferenceClickListener true
         }
 
         findPreference<PreferenceCategory>("security_category")?.isVisible = !QuestUtil.isQuest

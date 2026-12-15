@@ -1600,4 +1600,37 @@
     <string name="learn_more">Learn more</string>
     <string name="default_assistant_required">Home Assistant must be your default assistant to perform %s.</string>
     <string name="hidden_entity">Hidden entity</string>
+
+    <!-- WireGuard VPN -->
+    <string name="wireguard_vpn_title">VPN Connection (WireGuard)</string>
+    <string name="wireguard_vpn_summary">Configure automatic WireGuard tunnel for this server</string>
+    <string name="wireguard_vpn_enable_title">Automatic WireGuard VPN</string>
+    <string name="wireguard_vpn_enable_summary">Connect tunnel automatically when outside your home network</string>
+    <string name="wireguard_status_label">Tunnel status</string>
+    <string name="wireguard_status_disconnected">Disconnected</string>
+    <string name="wireguard_status_connecting">Connecting…</string>
+    <string name="wireguard_status_connected">Connected (%1$s)</string>
+    <string name="wireguard_status_permission_required">VPN permission required</string>
+    <string name="wireguard_status_error">Error: %1$s</string>
+    <string name="wireguard_scan_qr">Scan WireGuard QR</string>
+    <string name="wireguard_scan_qr_subtitle">Point the camera at your WireGuard peer QR code</string>
+    <string name="wireguard_paste_config">Paste .conf text</string>
+    <string name="wireguard_clear_config">Remove configuration</string>
+    <string name="wireguard_config_saved">Encrypted WireGuard configuration saved</string>
+    <string name="wireguard_config_missing">No WireGuard configuration saved yet</string>
+    <string name="wireguard_config_endpoint">Endpoint: %1$s</string>
+    <string name="wireguard_config_address">Tunnel IP: %1$s</string>
+    <string name="wireguard_config_private_key_masked">PrivateKey: •••••••• (stored in Keystore)</string>
+    <string name="wireguard_config_invalid">Invalid WireGuard configuration: %1$s</string>
+    <string name="wireguard_vpn_url_label">URL to open over VPN</string>
+    <string name="wireguard_vpn_url_hint">e.g. http://192.168.1.50:8123</string>
+    <string name="wireguard_local_url_label">Local home network URL</string>
+    <string name="wireguard_local_url_hint">e.g. http://192.168.1.50:8123</string>
+    <string name="wireguard_connect_now">Connect tunnel</string>
+    <string name="wireguard_disconnect_now">Disconnect tunnel</string>
+    <string name="wireguard_paste_dialog_title">Paste WireGuard .conf</string>
+    <string name="wireguard_paste_dialog_hint">[Interface]\nPrivateKey = …</string>
+    <string name="wireguard_save">Save</string>
+    <string name="wireguard_transition_connecting">Switching to secure WireGuard tunnel…</string>
+    <string name="wireguard_transition_local">Home network detected, returning to direct connection…</string>
 </resources>
