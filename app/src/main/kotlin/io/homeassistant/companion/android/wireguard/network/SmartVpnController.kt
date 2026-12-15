@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,6 +35,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import timber.log.Timber
 
 private const val LOCAL_PROBE_TIMEOUT_MS = 350
+private const val VPN_READY_PROBE_TIMEOUT_MS = 400
+private const val VPN_READY_MAX_ATTEMPTS = 12
+private const val VPN_READY_RETRY_DELAY_MS = 200L
 private const val BACKGROUND_GRACE_PERIOD_MS = 30_000L
 
 /**
@@ -123,16 +125,33 @@ class SmartVpnController @Inject constructor(
             tick to manual
         }.let { triggerFlow ->
             kotlinx.coroutines.flow.flow {
-                triggerFlow.collect {
+                var lastUrl: String? = null
+                var lastManual = -1L
+                var lastTunnelUp: Boolean? = null
+
+                triggerFlow.collect { (_, manual) ->
+                    val wasTunnelUp = tunnelManager.isConnectedForServer(serverId)
                     val resolvedUrl = resolveAndApplyRoute(serverId, wgConfig)
+                    val isTunnelUp = tunnelManager.isConnectedForServer(serverId)
+                    val urlString = resolvedUrl?.toString()
+
                     if (resolvedUrl != null) {
-                        emit(UrlState.HasUrl(resolvedUrl))
+                        val shouldEmit = urlString != lastUrl ||
+                            wasTunnelUp != isTunnelUp ||
+                            lastTunnelUp != isTunnelUp ||
+                            manual != lastManual
+                        if (shouldEmit) {
+                            lastUrl = urlString
+                            lastManual = manual
+                            lastTunnelUp = isTunnelUp
+                            emit(UrlState.HasUrl(resolvedUrl))
+                        }
                     } else {
                         // Fallback to standard URL resolution if no VPN/local URL is valid
                         serverManager.connectionStateProvider(serverId).urlFlow().collect { emit(it) }
                     }
                 }
-            }.distinctUntilChanged()
+            }
         }
     }
 
@@ -154,7 +173,10 @@ class SmartVpnController @Inject constructor(
         } else {
             if (!tunnelManager.isConnectedForServer(serverId)) {
                 _transitionState.value = VpnTransitionState.SwitchingToVpn
-                tunnelManager.connect(serverId)
+                val connectResult = tunnelManager.connect(serverId)
+                if (connectResult.isSuccess) {
+                    waitForHostReachable(vpnUrl)
+                }
                 _transitionState.value = VpnTransitionState.Idle
             }
             vpnUrl.toHttpUrlOrNull()?.toUrl()
@@ -168,19 +190,32 @@ class SmartVpnController @Inject constructor(
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
-    private suspend fun isLocalHostReachable(urlString: String): Boolean = withContext(Dispatchers.IO) {
-        val httpUrl = urlString.toHttpUrlOrNull() ?: return@withContext false
-        val host = httpUrl.host
-        val port = httpUrl.port
-        try {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), LOCAL_PROBE_TIMEOUT_MS)
-                true
+    private suspend fun waitForHostReachable(urlString: String) {
+        if (urlString.toHttpUrlOrNull() == null) return
+        repeat(VPN_READY_MAX_ATTEMPTS) { attempt ->
+            if (isLocalHostReachable(urlString, VPN_READY_PROBE_TIMEOUT_MS)) {
+                Timber.d("WireGuard target reachable after %d probe(s)", attempt + 1)
+                return
             }
-        } catch (_: Exception) {
-            false
+            delay(VPN_READY_RETRY_DELAY_MS)
         }
+        Timber.w("WireGuard target did not respond to TCP readiness probes in time; proceeding")
     }
+
+    private suspend fun isLocalHostReachable(urlString: String, timeoutMs: Int = LOCAL_PROBE_TIMEOUT_MS): Boolean =
+        withContext(Dispatchers.IO) {
+            val httpUrl = urlString.toHttpUrlOrNull() ?: return@withContext false
+            val host = httpUrl.host
+            val port = httpUrl.port
+            try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(host, port), timeoutMs)
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
 
     private fun networkChangeTicker(): Flow<Long> = callbackFlow {
         val counter = AtomicLong(0L)
