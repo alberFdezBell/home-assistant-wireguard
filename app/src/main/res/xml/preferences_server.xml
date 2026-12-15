@@ -40,6 +40,11 @@
             android:key="connection_security_level"
             android:icon="@drawable/ic_lock"
             android:title="@string/connection_security_level_title"/>
+        <Preference
+            android:key="connection_wireguard_vpn"
+            android:icon="@drawable/ic_lock"
+            android:title="@string/wireguard_vpn_title"
+            android:summary="@string/wireguard_vpn_summary"/>
     </PreferenceCategory>
     <PreferenceCategory
         android:key="security_category"

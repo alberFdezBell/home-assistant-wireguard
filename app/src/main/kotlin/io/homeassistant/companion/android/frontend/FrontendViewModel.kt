@@ -62,6 +62,8 @@ import io.homeassistant.companion.android.util.HAWebViewClient
 import io.homeassistant.companion.android.util.HAWebViewClientFactory
 import io.homeassistant.companion.android.util.LifecycleHandler
 import io.homeassistant.companion.android.util.hasSameOrigin
+import io.homeassistant.companion.android.wireguard.network.SmartVpnController
+import io.homeassistant.companion.android.wireguard.network.VpnTransitionState
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -150,6 +152,7 @@ internal class FrontendViewModel @VisibleForTesting constructor(
     private val webRtcHandler: FrontendWebRtcHandler,
     private val keyChainRepository: KeyChainRepository,
     nightModeManager: NightModeManager,
+    private val smartVpnController: SmartVpnController? = null,
 ) : ViewModel(),
     FrontendConnectionErrorStateProvider {
 
@@ -177,6 +180,7 @@ internal class FrontendViewModel @VisibleForTesting constructor(
         webRtcHandler: FrontendWebRtcHandler,
         keyChainRepository: KeyChainRepository,
         nightModeManager: NightModeManager,
+        smartVpnController: SmartVpnController,
     ) : this(
         initialServerId = savedStateHandle.toRoute<FrontendRoute>().serverId,
         initialTarget = savedStateHandle.toRoute<FrontendRoute>().target,
@@ -201,6 +205,7 @@ internal class FrontendViewModel @VisibleForTesting constructor(
         webRtcHandler = webRtcHandler,
         keyChainRepository = keyChainRepository,
         nightModeManager = nightModeManager,
+        smartVpnController = smartVpnController,
     )
 
     /**
@@ -386,6 +391,10 @@ internal class FrontendViewModel @VisibleForTesting constructor(
 
     /** The current pending dialog over the WebView, or null if none. */
     val pendingDialog = dialogManager.pendingDialog
+
+    /** Live WireGuard network transition state for showing the non-intrusive status banner. */
+    val vpnTransitionState: StateFlow<VpnTransitionState> =
+        smartVpnController?.transitionState ?: MutableStateFlow(VpnTransitionState.Idle)
 
     private var connectivityCheckJob: Job? = null
 
@@ -631,6 +640,7 @@ internal class FrontendViewModel @VisibleForTesting constructor(
 
     fun onScreenStartedChanged(started: Boolean) {
         Timber.d("Frontend screen started: $started")
+        if (started) smartVpnController?.onAppForegrounded() else smartVpnController?.onAppBackgrounded()
         val resumed = started && !isScreenStarted.value
         isScreenStarted.value = started
         if (resumed) restartInterruptedLoad()
@@ -1327,6 +1337,10 @@ internal class FrontendViewModel @VisibleForTesting constructor(
         displayUrl: String? = null,
         serverId: Int? = null,
     ) {
+        if (smartVpnController?.isTransitionInProgress() == true && error is FrontendConnectionError.Unreachable) {
+            Timber.d("Suppressing transient unreachable error during WireGuard network switch")
+            return
+        }
         Timber.w("Frontend error: ${error::class.simpleName}")
         val actions = errorActions(error)
         _viewState.update { currentState ->
