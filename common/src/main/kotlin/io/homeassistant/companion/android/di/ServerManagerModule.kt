@@ -1,9 +1,11 @@
 package io.homeassistant.companion.android.di
 
 import dagger.Binds
+import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import io.homeassistant.companion.android.common.data.servers.ActiveVpnUrlProvider
 import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.ServerManagerImpl
 import javax.inject.Singleton
@@ -20,4 +22,7 @@ abstract class ServerManagerModule {
     @Binds
     @Singleton
     internal abstract fun bindServerManager(serverManager: ServerManagerImpl): ServerManager
+
+    @BindsOptionalOf
+    internal abstract fun optionalActiveVpnUrlProvider(): ActiveVpnUrlProvider
 }

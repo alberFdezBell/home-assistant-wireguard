@@ -18,6 +18,7 @@ import io.homeassistant.companion.android.common.util.DisabledLocationHandler
 import io.homeassistant.companion.android.database.server.ServerConnectionInfo
 import io.homeassistant.companion.android.database.server.ServerDao
 import java.net.URL
+import java.util.Optional
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.transformWhile
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import timber.log.Timber
 
 internal class ServerConnectionStateProviderImpl @AssistedInject constructor(
@@ -38,6 +40,7 @@ internal class ServerConnectionStateProviderImpl @AssistedInject constructor(
     private val networkHelper: NetworkHelper,
     private val networkChangeObserver: NetworkChangeObserver,
     @Assisted private val serverId: Int,
+    private val activeVpnUrlProvider: Optional<ActiveVpnUrlProvider> = Optional.empty(),
 ) : ServerConnectionStateProvider {
 
     private suspend fun connection(): ServerConnectionInfo {
@@ -93,6 +96,10 @@ internal class ServerConnectionStateProviderImpl @AssistedInject constructor(
         val isOnHomeNetwork = isInternal(requiresUrl = false)
 
         return buildList {
+            activeVpnUrlProvider.orElse(null)?.getActiveVpnUrl(serverId)?.toHttpUrlOrNull()
+                ?.buildWebhookUrl(webhookId)
+                ?.let(::add)
+
             // Internal URL: use when on home network, or when prioritized and connection is secure/allowed
             val internalUrlIsSecure = connection.internalUrl?.startsWith("https://") == true
             val canUseInternalUrl = isOnHomeNetwork ||
@@ -166,6 +173,11 @@ internal class ServerConnectionStateProviderImpl @AssistedInject constructor(
         connection: ServerConnectionInfo,
         isInternalOverride: ((ServerConnectionInfo) -> Boolean)?,
     ): UrlState {
+        val activeVpnUrl = activeVpnUrlProvider.orElse(null)?.getActiveVpnUrl(serverId)
+        if (activeVpnUrl != null) {
+            return UrlState.HasUrl(activeVpnUrl)
+        }
+
         val isInternal =
             isInternalOverride?.invoke(connection) ?: isInternal(connection, requiresUrl = true) ||
                 connection.prioritizeInternal &&
