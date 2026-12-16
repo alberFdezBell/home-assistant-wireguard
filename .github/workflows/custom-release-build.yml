@@ -95,8 +95,9 @@ jobs:
           fi
           TAG="${{ steps.meta.outputs.tag }}"
           APK_NAME="${{ steps.build.outputs.apk_name }}"
-          APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${APK_NAME}"
-          MSG=$'Nueva versión de Home Assistant disponible (personalizada)\nVersión: '"${TAG}"$'\n'"${APK_URL}"
+          APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/${APK_NAME}"
+          MSG=$'Nueva versión de Home Assistant disponible (personalizada)\nVersión: '"${TAG}"
+          REPLY_MARKUP="{\"inline_keyboard\":[[{\"text\":\"Descargar\",\"url\":\"${APK_URL}\"}]]}"
           IFS=',' read -ra IDS <<< "$TELEGRAM_CHAT_IDS"
           for RAW_ID in "${IDS[@]}"; do
             CHAT_ID=$(echo "$RAW_ID" | xargs)
@@ -104,5 +105,6 @@ jobs:
             curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${CHAT_ID}" \
               --data-urlencode "text=${MSG}" \
+              --data-urlencode "reply_markup=${REPLY_MARKUP}" \
               -d "disable_web_page_preview=true" > /dev/null
           done
