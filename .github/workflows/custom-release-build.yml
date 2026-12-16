@@ -106,7 +106,7 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
           APK_NAME="${{ steps.build.outputs.apk_name || 'home-assistant-wireguard.apk' }}"
           APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/${APK_NAME}"
-          MSG=$'Nueva versión de Home Assistant disponible (personalizada)\nVersión: '"${TAG}"
+          MSG=$'Nueva versión de Home Assistant disponible\nVersión: '"${TAG}"
           REPLY_MARKUP="{\"inline_keyboard\":[[{\"text\":\"Descargar\",\"url\":\"${APK_URL}\"}]]}"
           IFS=',' read -ra IDS <<< "$TELEGRAM_CHAT_IDS"
           for RAW_ID in "${IDS[@]}"; do
