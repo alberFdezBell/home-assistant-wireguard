@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.core.content.getSystemService
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.homeassistant.companion.android.common.data.servers.ActiveVpnUrlProvider
 import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.UrlState
 import io.homeassistant.companion.android.wireguard.data.WireGuardConfigStore
@@ -62,7 +63,7 @@ class SmartVpnController @Inject constructor(
     private val configStore: WireGuardConfigStore,
     private val tunnelManager: WireGuardTunnelManager,
     private val serverManager: ServerManager,
-) {
+) : ActiveVpnUrlProvider {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connectivityManager: ConnectivityManager? = context.getSystemService()
 
@@ -72,6 +73,14 @@ class SmartVpnController @Inject constructor(
     private val recheckCounter = AtomicLong(0L)
     private val recheckFlow = MutableStateFlow(0L)
     private var backgroundDisconnectJob: Job? = null
+
+    override fun getActiveVpnUrl(serverId: Int): java.net.URL? {
+        if (!tunnelManager.isConnectedForServer(serverId)) return null
+        val config = configStore.getCachedConfig(serverId)
+        if (!config.vpnEnabled) return null
+        val vpnUrl = config.vpnTargetUrl.ifBlank { config.localTargetUrl }
+        return vpnUrl.toHttpUrlOrNull()?.toUrl()
+    }
 
     /**
      * Returns `true` when a network-to-VPN switch is actively in progress so transient WebView

@@ -56,6 +56,14 @@ class WireGuardConfigStore @Inject constructor(@param:ApplicationContext private
     }
 
     /**
+     * Returns the in-memory cached [WireGuardServerConfig] for [serverId] without blocking,
+     * falling back to encrypted preferences if not yet observed.
+     */
+    fun getCachedConfig(serverId: Int): WireGuardServerConfig {
+        return flows[serverId]?.value ?: readConfigSafe(serverId)
+    }
+
+    /**
      * Observes changes to the [WireGuardServerConfig] for [serverId].
      */
     fun observeConfig(serverId: Int): Flow<WireGuardServerConfig> {
