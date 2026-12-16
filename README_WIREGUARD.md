@@ -1,95 +1,50 @@
 # Home Assistant Android — Edición WireGuard
 
-Este repositorio (`alberFdezBell/home-assistant-wireguard`) mantiene un fork privado de la aplicación oficial de Home Assistant para Android (variante `minimal`, sin dependencias de Google Play Services) con un cliente **WireGuard embebido** por servidor, almacenamiento cifrado mediante **Android Keystore**, conmutación automática inteligente (Wi-Fi local ↔ datos móviles / Wi-Fi externo) y compilación + publicación automática por GitHub Actions.
+Esta es una edición personalizada de la aplicación oficial de Home Assistant para Android (variante `minimal`, sin dependencias de Google Play Services) que incluye un **cliente WireGuard embebido** configurable por servidor, conmutación automática inteligente entre tu red local y datos móviles, y almacenamiento cifrado en el dispositivo.
 
 ---
 
-## 1. Cómo instalar y actualizar la app sin perder datos
+## 1. Cómo instalar y actualizar la app
 
-1. Descarga el archivo `.apk` desde la última **Release** de GitHub (o directamente desde el enlace recibido por Telegram).
-2. En tu teléfono Android, abre el `.apk` y permite la instalación desde esa fuente si el sistema te lo pide.
-3. **Actualizaciones futuras:** Todas las compilaciones automáticas (tanto las sincronizaciones semanales con `upstream` como tus versiones personalizadas) se firman con **la misma clave (`release.keystore` / `SIGNING_KEY_BASE64`)**.
-   - Gracias a que la firma criptográfica es idéntica, Android permite **instalar el nuevo APK encima del anterior** conservando tus servidores, sesión, preferencias y configuraciones WireGuard cifradas sin tener que desinstalar ni reconfigurar nada.
+### Si ya tienes instalada la app oficial de Home Assistant
+- **No podrás instalar esta app encima de la oficial** porque ambas comparten el mismo identificador de paquete (`io.homeassistant.companion.android`), pero están firmadas con **claves criptográficas distintas** (la clave oficial de Google Play frente a la firma propia de este repositorio).
+- Android bloqueará la actualización directa con un error de conflicto de paquete o *"La aplicación no se ha instalado"*.
+- **Qué debes hacer la primera vez:**
+  1. **Desinstala** la aplicación oficial de Home Assistant de tu teléfono. *(Tu servidor Home Assistant, dashboards, usuarios y automatizaciones no se pierden; solo tendrás que volver a iniciar sesión en la app).*
+  2. **Instala** el `.apk` descargado desde la última **Release** de este repositorio.
+  3. Si aparece el aviso de **Google Play Protect** (*"Aplicación bloqueada para proteger tu dispositivo"*), es normal la primera vez por tratarse de una firma nueva: pulsa **Más detalles → Instalar de todos modos**.
+
+### Actualizaciones futuras (sin perder datos)
+- Una vez instalada esta edición WireGuard, **todas las versiones futuras** publicadas en las Releases de este repositorio están firmadas con **exactamente la misma clave**.
+- Para actualizar, simplemente descarga el nuevo `.apk` e **instálalo encima** del anterior: Android conservará tu sesión, tus servidores, tus preferencias y tus configuraciones de WireGuard sin necesidad de desinstalar ni reconfigurar nada.
 
 ---
 
 ## 2. Cómo configurar un servidor y escanear el QR de WireGuard
 
-1. Abre la app y ve a **Ajustes → Aplicación complementaria → [Tu servidor]**.
-2. Pulsa en **VPN Connection (WireGuard)** (*Conexión VPN (WireGuard)*).
-3. Pulsa **Scan WireGuard QR** (*Escanear QR de WireGuard*) y apunta la cámara al código QR de tu servidor WireGuard (o pulsa **Paste .conf text** para pegarlo manualmente).
-   - La app valida la sintaxis del `.conf` y guarda la configuración cifrada en disco usando **Android Keystore (`AES256_GCM`)**. La pantalla bloquea capturas (`FLAG_SECURE`) y oculta la `PrivateKey`.
-4. Comprueba los campos de URL:
-   - **URL to open over VPN:** URL interna de tu Home Assistant accesible a través del túnel (ej. `http://192.168.1.50:8123` o `http://10.8.0.1:8123`).
-   - **Local home network URL:** URL local directa cuando estás en la Wi-Fi de casa (ej. `http://192.168.1.50:8123`).
-5. Activa el interruptor **Automatic WireGuard VPN**. La primera vez Android te pedirá permiso para crear conexiones VPN (`VpnService.prepare`); acéptalo una sola vez.
+1. Abre la app e inicia sesión en tu servidor Home Assistant como de costumbre.
+2. Ve a **Ajustes → Aplicación complementaria → [Tu servidor]**.
+3. Pulsa en **VPN Connection (WireGuard)**.
+4. Pulsa **Scan WireGuard QR** y apunta la cámara al código QR de tu peer WireGuard (o pulsa **Paste .conf text** para pegar el texto `.conf` manualmente).
+   - La app valida la sintaxis del `.conf` y guarda la configuración cifrada en el dispositivo mediante **Android Keystore (`AES256_GCM`)**.
+   - Por seguridad, esta pantalla bloquea capturas de pantalla (`FLAG_SECURE`) y oculta tu `PrivateKey`.
+5. Revisa las dos URLs de conexión:
+   - **URL to open over VPN:** Dirección de tu Home Assistant accesible a través del túnel WireGuard (ej. `http://192.168.10.93` o `http://192.168.1.50:8123`).
+   - **Local home network URL:** Dirección directa cuando estás en la Wi-Fi de tu casa (ej. `http://192.168.0.93` o `http://192.168.1.50:8123`).
+6. Activa el interruptor **Automatic WireGuard VPN**. La primera vez Android te pedirá permiso para crear conexiones VPN (`VpnService`); acéptalo una sola vez.
 
 ---
 
-## 3. Cómo añadir o quitar destinatarios de Telegram
+## 3. Cómo funciona la conmutación automática
 
-El bot lee la lista de destinatarios desde el secreto `TELEGRAM_CHAT_IDS` (IDs separados por comas, compatible con usuarios individuales, grupos y canales).
-
-### Obtener un `chat_id`
-1. **Usuario individual:** Escribe `/start` al bot `@userinfobot` (o `@RawDataBot`) en Telegram; te responderá con tu `Id` numérico (ej. `123456789`).
-2. **Grupo o canal:** Añade tu bot al grupo/canal, envía un mensaje y consulta `https://api.telegram.org/bot<TU_TOKEN>/getUpdates` o usa `@RawDataBot` (los grupos/supergrupos suelen empezar por `-100...`, ej. `-100987654321`).
-
-### Actualizar `TELEGRAM_CHAT_IDS` en 30 segundos
-Ejecuta en tu terminal (sin espacios alrededor de la coma o con espacios, el workflow los limpia):
-```bash
-gh secret set TELEGRAM_CHAT_IDS --repo alberFdezBell/home-assistant-wireguard
-```
-Pega la nueva lista separada por comas (ejemplo: `123456789,-100987654321,555444333`) y pulsa `Enter`. No hace falta tocar ningún archivo del repositorio.
+- **En la Wi-Fi de tu casa:** Al detectar Wi-Fi, la app realiza un sondeo rápido (≤ 350 ms) a tu *Local home network URL* (sin necesitar permisos de ubicación ni leer el nombre del Wi-Fi). Si responde, mantiene WireGuard apagado y entra por conexión directa.
+- **En datos móviles o en una Wi-Fi ajena:** Si no estás en tu red local, levanta automáticamente el túnel WireGuard, muestra un aviso sutil en la parte superior mientras conecta y carga tu servidor usando la *URL to open over VPN*.
+- **Ahorro de batería:** Cuando pasas la app a segundo plano, tras un margen de cortesía de **30 segundos**, el túnel WireGuard se desconecta automáticamente para no consumir batería.
 
 ---
 
-## 4. Cómo publicar una versión nueva o sincronizar manualmente
+## 4. Seguridad y privacidad
 
-### Publicar una versión cuando hagas cambios propios
-Haz commit de tus cambios en `main`, crea un tag que termine en `-custom` o `-wg` y súbelo:
-```bash
-git tag v2026.12.1-custom
-git push origin main --tags
-```
-El workflow `.github/workflows/custom-release-build.yml` compilará `minimalRelease`, firmará el APK con `SIGNING_KEY_BASE64`, publicará la GitHub Release y notificará por Telegram a todos los `TELEGRAM_CHAT_IDS`.
-
-### Lanzar una sincronización manual con Home Assistant oficial
-Además de ejecutarse cada lunes a las 04:00 UTC, puedes lanzarla manualmente desde la terminal:
-```bash
-gh workflow run weekly-upstream-sync.yml --repo alberFdezBell/home-assistant-wireguard
-```
-O desde la pestaña **Actions → Weekly Upstream Sync & Release → Run workflow** en GitHub.
-
----
-
-## 5. Cómo resolver un conflicto de rebase si llega una alerta
-
-Si el workflow semanal envía un aviso de conflicto por Telegram, significa que `upstream/main` modificó las mismas líneas en alguno de los pocos archivos con *hooks* (normalmente `ServerSettingsFragment.kt`, `FrontendViewModel.kt`, `FrontendScreen.kt`, `FrontendUrlManager.kt` o `libs.versions.toml`).
-
-Pasos para resolverlo en local:
-1. Actualiza tu rama local y descarga `upstream`:
-   ```bash
-   git fetch origin
-   git fetch upstream main
-   git checkout main
-   git reset --hard origin/main
-   ```
-2. Inicia el rebase sobre `upstream/main`:
-   ```bash
-   git rebase upstream/main
-   ```
-3. Git se detendrá en el archivo en conflicto. Ábrelo, conserva tanto los cambios de `upstream` como nuestro *hook* de 1-3 líneas de `wireguard`, y guarda.
-4. Marca el archivo como resuelto y continúa el rebase:
-   ```bash
-   git add <archivo-resuelto>
-   git rebase --continue
-   ```
-5. Verifica que compila la variante `minimal`:
-   ```bash
-   ./gradlew :app:assembleMinimalDebug
-   ```
-6. Sube la rama rebasada y dispara el workflow para generar la Release:
-   ```bash
-   git push --force-with-lease origin main
-   gh workflow run weekly-upstream-sync.yml --repo alberFdezBell/home-assistant-wireguard
-   ```
+- Todas las configuraciones WireGuard (incluida la `PrivateKey`) se almacenan cifradas en reposo en tu teléfono con **Android Keystore**.
+- No se registran claves privadas, archivos `.conf` ni endpoints en los logs del sistema.
+- Esta variante (`minimal`) no incluye librerías de seguimiento ni dependencias de Google Play Services / Firebase.
