@@ -2,7 +2,7 @@ name: Weekly Upstream Sync & Release
 
 on:
   schedule:
-    - cron: '0 4 * * 1'
+    - cron: '0 8 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -53,17 +53,22 @@ jobs:
           TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
         run: |
           git rebase --abort || true
-          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_IDS:-}" ]; then
-            MSG="⚠️ Conflicto al sincronizar ${{ github.repository }} con upstream/main (${{ steps.upstream.outputs.upstream_sha }}). Requiere revisión manual."
-            IFS=',' read -ra IDS <<< "$TELEGRAM_CHAT_IDS"
-            for RAW_ID in "${IDS[@]}"; do
-              CHAT_ID=$(echo "$RAW_ID" | xargs)
-              [ -z "$CHAT_ID" ] && continue
-              curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-                -d "chat_id=${CHAT_ID}" \
-                --data-urlencode "text=${MSG}" \
-                -d "disable_web_page_preview=true" > /dev/null
-            done
+          MADRID_HOUR=$(TZ=Europe/Madrid date +%-H)
+          if [ "$MADRID_HOUR" -ge 9 ] && [ "$MADRID_HOUR" -lt 22 ]; then
+            if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_IDS:-}" ]; then
+              MSG="⚠️ Conflicto al sincronizar ${{ github.repository }} con upstream/main (${{ steps.upstream.outputs.upstream_sha }}). Requiere revisión manual."
+              IFS=',' read -ra IDS <<< "$TELEGRAM_CHAT_IDS"
+              for RAW_ID in "${IDS[@]}"; do
+                CHAT_ID=$(echo "$RAW_ID" | xargs)
+                [ -z "$CHAT_ID" ] && continue
+                curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                  -d "chat_id=${CHAT_ID}" \
+                  --data-urlencode "text=${MSG}" \
+                  -d "disable_web_page_preview=true" > /dev/null
+              done
+            fi
+          else
+            echo "Outside Madrid notification window (09:00-22:00); skipping Telegram alert."
           fi
           exit 1
 
@@ -125,6 +130,11 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
         run: |
+          MADRID_HOUR=$(TZ=Europe/Madrid date +%-H)
+          if [ "$MADRID_HOUR" -lt 9 ] || [ "$MADRID_HOUR" -ge 22 ]; then
+            echo "Outside Madrid notification window (09:00-22:00); skipping Telegram notification."
+            exit 0
+          fi
           TAG="${{ steps.build.outputs.tag }}"
           APK_NAME="${{ steps.build.outputs.apk_name }}"
           APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${APK_NAME}"
