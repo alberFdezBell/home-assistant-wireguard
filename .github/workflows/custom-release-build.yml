@@ -63,9 +63,8 @@ jobs:
           trap 'rm -f "$KEYSTORE_PATH"' EXIT
           ./gradlew :app:assembleMinimalRelease --no-daemon
 
-          TAG="${{ steps.meta.outputs.tag }}"
           APK_SRC=$(find app/build/outputs/apk/minimal/release -name "*.apk" | head -n 1)
-          APK_NAME="home-assistant-wireguard-${TAG}.apk"
+          APK_NAME="home-assistant-wireguard.apk"
           cp "$APK_SRC" "/tmp/${APK_NAME}"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_path=/tmp/${APK_NAME}" >> "$GITHUB_OUTPUT"
