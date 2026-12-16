@@ -13,6 +13,11 @@ on:
         description: 'Tag de la release (ej. v1.0.0-custom)'
         required: false
         default: ''
+      notify_only:
+        description: 'Solo enviar notificación de Telegram sin compilar'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -22,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
+        if: inputs.notify_only != true
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -41,15 +47,18 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 25
+        if: inputs.notify_only != true
         uses: actions/setup-java@v4
         with:
           java-version: '25'
           distribution: 'temurin'
 
       - name: Setup Gradle
+        if: inputs.notify_only != true
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build signed minimalRelease APK
+        if: inputs.notify_only != true
         id: build
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -70,6 +79,7 @@ jobs:
           echo "apk_path=/tmp/${APK_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Publish or update GitHub Release
+        if: inputs.notify_only != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -94,7 +104,7 @@ jobs:
             exit 0
           fi
           TAG="${{ steps.meta.outputs.tag }}"
-          APK_NAME="${{ steps.build.outputs.apk_name }}"
+          APK_NAME="${{ steps.build.outputs.apk_name || 'home-assistant-wireguard.apk' }}"
           APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/${APK_NAME}"
           MSG=$'Nueva versión de Home Assistant disponible (personalizada)\nVersión: '"${TAG}"
           REPLY_MARKUP="{\"inline_keyboard\":[[{\"text\":\"Descargar\",\"url\":\"${APK_URL}\"}]]}"
