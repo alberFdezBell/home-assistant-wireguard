@@ -64,6 +64,7 @@ import io.homeassistant.companion.android.util.LifecycleHandler
 import io.homeassistant.companion.android.util.hasSameOrigin
 import io.homeassistant.companion.android.wireguard.network.SmartVpnController
 import io.homeassistant.companion.android.wireguard.network.VpnTransitionState
+import io.homeassistant.companion.android.wireguard.ui.HouseSwitcherItem
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -396,6 +397,34 @@ internal class FrontendViewModel @VisibleForTesting constructor(
     val vpnTransitionState: StateFlow<VpnTransitionState> =
         smartVpnController?.transitionState ?: MutableStateFlow(VpnTransitionState.Idle)
 
+    /** Registered servers for the multi-house switcher when 2 or more servers exist. */
+    val houseSwitcherItems: StateFlow<List<HouseSwitcherItem>> =
+        combine(serverManager.serversFlow, _viewState) { servers, state ->
+            if (servers.size < 2) {
+                emptyList()
+            } else {
+                servers.map { server ->
+                    HouseSwitcherItem(
+                        serverId = server.id,
+                        serverName = server.friendlyName,
+                        deviceName = server.deviceName.orEmpty(),
+                        isActive = server.id == state.serverId,
+                    )
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _showHouseSwitcher = MutableStateFlow(false)
+    val showHouseSwitcher: StateFlow<Boolean> = _showHouseSwitcher.asStateFlow()
+
+    fun openHouseSwitcher() {
+        _showHouseSwitcher.value = true
+    }
+
+    fun dismissHouseSwitcher() {
+        _showHouseSwitcher.value = false
+    }
+
     private var connectivityCheckJob: Job? = null
 
     /** Job tracking the urlFlow collection - cancelled when switching servers. */
@@ -716,6 +745,8 @@ internal class FrontendViewModel @VisibleForTesting constructor(
     }
 
     fun switchServer(serverId: Int) {
+        _showHouseSwitcher.value = false
+        if (serverId == _viewState.value.serverId) return
         startLoad(serverId = serverId)
     }
 

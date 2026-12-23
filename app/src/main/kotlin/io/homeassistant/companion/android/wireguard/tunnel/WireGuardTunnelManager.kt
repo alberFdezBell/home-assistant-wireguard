@@ -70,6 +70,13 @@ class WireGuardTunnelManager @Inject constructor(
     }
 
     /**
+     * Returns `true` if a WireGuard tunnel is currently active for any server.
+     */
+    fun isConnectedToAnyServer(): Boolean {
+        return _state.value is WireGuardTunnelState.Connected
+    }
+
+    /**
      * Brings up the WireGuard tunnel for [serverId] using its encrypted configuration.
      */
     suspend fun connect(serverId: Int): Result<Unit> = withContext(Dispatchers.IO) {

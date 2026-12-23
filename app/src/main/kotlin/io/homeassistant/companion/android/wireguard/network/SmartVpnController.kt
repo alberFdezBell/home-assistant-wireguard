@@ -119,7 +119,7 @@ class SmartVpnController @Inject constructor(
     fun smartUrlFlow(serverId: Int): Flow<UrlState> {
         return configStore.observeConfig(serverId).flatMapLatest { wgConfig ->
             if (!wgConfig.vpnEnabled || !wgConfig.hasValidConfig) {
-                if (tunnelManager.isConnectedForServer(serverId)) {
+                if (tunnelManager.isConnectedToAnyServer()) {
                     tunnelManager.disconnect()
                 }
                 serverManager.connectionStateProvider(serverId).urlFlow()
@@ -173,7 +173,7 @@ class SmartVpnController @Inject constructor(
         val onHomeWifi = isWifiTransportActive() && isLocalHostReachable(localUrl)
 
         return if (onHomeWifi) {
-            if (tunnelManager.isConnectedForServer(serverId)) {
+            if (tunnelManager.isConnectedToAnyServer()) {
                 _transitionState.value = VpnTransitionState.SwitchingToLocal
                 tunnelManager.disconnect()
                 _transitionState.value = VpnTransitionState.Idle

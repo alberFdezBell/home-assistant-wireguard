@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.util.TypedValueCompat.pxToDp
@@ -106,6 +107,10 @@ import io.homeassistant.companion.android.util.compose.media.player.HAMediaPlaye
 import io.homeassistant.companion.android.util.compose.webview.HAWebView
 import io.homeassistant.companion.android.util.sensitive
 import io.homeassistant.companion.android.wireguard.network.VpnTransitionState
+import io.homeassistant.companion.android.wireguard.ui.HouseSwitcherDialog
+import io.homeassistant.companion.android.wireguard.ui.HouseSwitcherItem
+import io.homeassistant.companion.android.wireguard.ui.HouseSwitcherJsInterface
+import io.homeassistant.companion.android.wireguard.ui.SidebarHouseSwitcherInjector
 import io.homeassistant.companion.android.wireguard.ui.VpnTransitionBanner
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -158,6 +163,8 @@ internal fun FrontendScreen(
     val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
     val improvScanRequested by viewModel.improvScanRequested.collectAsStateWithLifecycle()
     val vpnTransitionState by viewModel.vpnTransitionState.collectAsStateWithLifecycle()
+    val houseSwitcherItems by viewModel.houseSwitcherItems.collectAsStateWithLifecycle()
+    val showHouseSwitcher by viewModel.showHouseSwitcher.collectAsStateWithLifecycle()
 
     // The fullscreen View handed over by the WebView is Activity-scoped. Keep it in screen
     // state so it does not leak across configuration changes via the ViewModel.
@@ -224,6 +231,11 @@ internal fun FrontendScreen(
         improvScanRequested = improvScanRequested,
         processImprovScanRequests = viewModel::processImprovScanRequests,
         vpnTransitionState = vpnTransitionState,
+        houseSwitcherItems = houseSwitcherItems,
+        showHouseSwitcher = showHouseSwitcher,
+        onOpenHouseSwitcher = viewModel::openHouseSwitcher,
+        onDismissHouseSwitcher = viewModel::dismissHouseSwitcher,
+        onSelectHouseServer = viewModel::switchServer,
         modifier = modifier,
     )
 }
@@ -275,6 +287,11 @@ internal fun FrontendScreenContent(
     processImprovScanRequests: suspend () -> Unit = {},
     prepareUrlLoad: suspend (String) -> Unit = {},
     vpnTransitionState: VpnTransitionState = VpnTransitionState.Idle,
+    houseSwitcherItems: List<HouseSwitcherItem> = emptyList(),
+    showHouseSwitcher: Boolean = false,
+    onOpenHouseSwitcher: () -> Unit = {},
+    onDismissHouseSwitcher: () -> Unit = {},
+    onSelectHouseServer: (Int) -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     val content = (viewState as? FrontendViewState.Content)
@@ -313,10 +330,18 @@ internal fun FrontendScreenContent(
         onOpenExternalLink = onOpenExternalLink,
     )
 
+    val currentOpenHouseSwitcher by rememberUpdatedState(onOpenHouseSwitcher)
+
     Box(modifier = modifier.fillMaxSize()) {
         // Always render WebView at base layer
         SafeHAWebView(
-            onWebViewCreated = { webView = it },
+            onWebViewCreated = {
+                webView = it
+                it.addJavascriptInterface(
+                    HouseSwitcherJsInterface { currentOpenHouseSwitcher() },
+                    "haHouseSwitcher",
+                )
+            },
             webChromeClient = webChromeClient,
             contentState = viewState as? FrontendViewState.Content,
             onWebViewCreationFailed = onWebViewCreationFailed,
@@ -334,6 +359,31 @@ internal fun FrontendScreenContent(
         )
 
         VpnTransitionBanner(transitionState = vpnTransitionState)
+
+        val houseSwitcherLabel = stringResource(commonR.string.house_switcher_title)
+        LaunchedEffect(webView, viewState is FrontendViewState.Content, viewState.serverId, houseSwitcherItems) {
+            if (webView != null && viewState is FrontendViewState.Content && houseSwitcherItems.size >= 2) {
+                val activeName = houseSwitcherItems.firstOrNull { it.isActive }?.serverName.orEmpty()
+                if (activeName.isNotBlank()) {
+                    webView?.evaluateJavascript(
+                        SidebarHouseSwitcherInjector.buildScript(activeName, houseSwitcherLabel),
+                        null,
+                    )
+                }
+            }
+        }
+
+        LaunchedEffect(webView, viewState.serverId) {
+            webView?.clearHistory()
+        }
+
+        if (showHouseSwitcher && houseSwitcherItems.size >= 2) {
+            HouseSwitcherDialog(
+                items = houseSwitcherItems,
+                onSelectServer = onSelectHouseServer,
+                onDismiss = onDismissHouseSwitcher,
+            )
+        }
 
         ImprovOverlay(
             state = (viewState as? FrontendViewState.Content)?.improvUiState,

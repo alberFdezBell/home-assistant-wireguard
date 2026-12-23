@@ -1633,4 +1633,5 @@
     <string name="wireguard_save">Save</string>
     <string name="wireguard_transition_connecting">Switching to secure WireGuard tunnel…</string>
     <string name="wireguard_transition_local">Home network detected, returning to direct connection…</string>
+    <string name="house_switcher_title">Cambiar de casa</string>
 </resources>
