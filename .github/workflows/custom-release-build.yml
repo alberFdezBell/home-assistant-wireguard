@@ -82,13 +82,15 @@ jobs:
         if: inputs.notify_only != true
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
           APK_PATH="${{ steps.build.outputs.apk_path }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber --repo "${{ github.repository }}"
           else
             gh release create "$TAG" "$APK_PATH" \
+              --repo "${{ github.repository }}" \
               --title "Home Assistant WireGuard $TAG" \
               --generate-notes
           fi
