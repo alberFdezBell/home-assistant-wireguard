@@ -30,6 +30,48 @@ object SidebarHouseSwitcherInjector {
                 var serverName = $quotedName;
                 var buttonLabel = $quotedLabel;
 
+                function findSettingsItem(sr) {
+                    var direct = sr.querySelector(
+                        'a[href="/config"], a[href^="/config?"], a[href="/config/dashboard"], ' +
+                        'ha-md-list-item[href="/config"], [data-panel="config"]'
+                    );
+                    if (direct) return direct;
+
+                    var candidates = sr.querySelectorAll('ha-md-list-item, paper-icon-item, a');
+                    for (var i = 0; i < candidates.length; i++) {
+                        var el = candidates[i];
+                        var href = el.getAttribute && (el.getAttribute('href') || el.getAttribute('data-panel') || '');
+                        if (href === '/config' || href === 'config' || href.indexOf('/config') === 0) {
+                            return el;
+                        }
+                        if (el.shadowRoot && el.shadowRoot.querySelector('a[href="/config"], a[href^="/config"]')) {
+                            return el;
+                        }
+                    }
+                    return null;
+                }
+
+                function createSwitchButton(sidebar) {
+                    var btn = document.createElement('a');
+                    btn.id = 'ha-wg-switch-house';
+                    btn.href = 'javascript:void(0)';
+                    btn.setAttribute('role', 'option');
+                    btn.style.cssText = 'display:flex;align-items:center;gap:16px;padding:0 16px;min-height:40px;margin:4px 8px;border-radius:8px;text-decoration:none;color:var(--sidebar-text-color,var(--primary-text-color));font-size:14px;font-weight:500;cursor:pointer;box-sizing:border-box;width:calc(100% - 16px);';
+                    btn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" style="flex-shrink:0;fill:var(--sidebar-icon-color,currentColor);opacity:0.87;"><path d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>';
+                    btn.querySelector('span').textContent = buttonLabel;
+                    btn.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        try {
+                            sidebar.dispatchEvent(new CustomEvent('hass-close-menu', { bubbles: true, composed: true }));
+                        } catch (_) {}
+                        if (window.haHouseSwitcher && window.haHouseSwitcher.openHouseSwitcher) {
+                            window.haHouseSwitcher.openHouseSwitcher();
+                        }
+                    });
+                    return btn;
+                }
+
                 function applySidebarPatch() {
                     try {
                         var ha = document.querySelector('body > home-assistant');
@@ -46,32 +88,21 @@ object SidebarHouseSwitcherInjector {
                         }
 
                         var existing = sr.getElementById('ha-wg-switch-house');
-                        var settingsLink = sr.querySelector('a[href="/config"], a[href^="/config?"]');
-                        if (settingsLink && settingsLink.parentElement) {
-                            if (!existing) {
-                                var btn = document.createElement('a');
-                                btn.id = 'ha-wg-switch-house';
-                                btn.href = 'javascript:void(0)';
-                                btn.setAttribute('role', 'option');
-                                btn.style.cssText = 'display:flex;align-items:center;gap:16px;padding:0 16px;height:40px;margin:4px 8px;border-radius:8px;text-decoration:none;color:var(--sidebar-text-color,var(--primary-text-color));font-size:14px;font-weight:500;cursor:pointer;box-sizing:border-box;';
-                                btn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" style="flex-shrink:0;fill:var(--sidebar-icon-color,currentColor);opacity:0.87;"><path d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>';
-                                btn.querySelector('span').textContent = buttonLabel;
-                                btn.addEventListener('click', function(e) {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    try {
-                                        sidebar.dispatchEvent(new CustomEvent('hass-close-menu', { bubbles: true, composed: true }));
-                                    } catch (_) {}
-                                    if (window.haHouseSwitcher && window.haHouseSwitcher.openHouseSwitcher) {
-                                        window.haHouseSwitcher.openHouseSwitcher();
-                                    }
-                                });
-                                settingsLink.parentElement.insertBefore(btn, settingsLink);
+                        if (!existing) {
+                            var settingsItem = findSettingsItem(sr);
+                            var btn = createSwitchButton(sidebar);
+                            if (settingsItem && settingsItem.parentElement) {
+                                settingsItem.parentElement.insertBefore(btn, settingsItem);
                             } else {
-                                var span = existing.querySelector('span');
-                                if (span && span.textContent !== buttonLabel) {
-                                    span.textContent = buttonLabel;
+                                var listContainer = sr.querySelector('ha-md-list, paper-listbox, .menu');
+                                if (listContainer) {
+                                    listContainer.appendChild(btn);
                                 }
+                            }
+                        } else {
+                            var span = existing.querySelector('span');
+                            if (span && span.textContent !== buttonLabel) {
+                                span.textContent = buttonLabel;
                             }
                         }
 
@@ -91,7 +122,7 @@ object SidebarHouseSwitcherInjector {
                     var attempts = 0;
                     var timer = setInterval(function() {
                         attempts++;
-                        if (applySidebarPatch() || attempts > 20) {
+                        if (applySidebarPatch() || attempts > 30) {
                             clearInterval(timer);
                         }
                     }, 350);
