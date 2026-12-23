@@ -117,10 +117,12 @@ jobs:
         if: steps.upstream.outputs.should_build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="${{ steps.build.outputs.tag }}"
           APK_PATH="${{ steps.build.outputs.apk_path }}"
           gh release create "$TAG" "$APK_PATH" \
+            --repo "${{ github.repository }}" \
             --title "Home Assistant WireGuard $TAG" \
             --notes "Actualización oficial de Home Assistant (upstream ${{ steps.upstream.outputs.upstream_sha }}) con cliente WireGuard integrado."
 
