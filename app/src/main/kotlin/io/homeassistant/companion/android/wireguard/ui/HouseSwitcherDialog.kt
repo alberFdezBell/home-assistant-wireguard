@@ -33,9 +33,12 @@ import io.github.timoptr.mdiicons.Mdi
 import io.github.timoptr.mdiicons.generated.Home
 import io.github.timoptr.mdiicons.rememberImageVector
 import io.homeassistant.companion.android.common.R as commonR
+import io.homeassistant.companion.android.common.compose.theme.HATextStyle
+import io.homeassistant.companion.android.common.compose.theme.LocalHAColorScheme
 
-private val ACTIVE_GREEN_BG = Color(0xFF4CAF50).copy(alpha = 0.14f)
-private val ACTIVE_GREEN_BORDER = Color(0xFF4CAF50).copy(alpha = 0.55f)
+private val ACTIVE_GREEN_BG = Color(0xFF4CAF50).copy(alpha = 0.16f)
+private val ACTIVE_GREEN_BORDER = Color(0xFF4CAF50).copy(alpha = 0.65f)
+private val ACTIVE_GREEN_ICON = Color(0xFF4CAF50)
 
 /**
  * Lightweight UI model representing a registered Home Assistant server in [HouseSwitcherDialog].
@@ -47,12 +50,18 @@ data class HouseSwitcherItem(val serverId: Int, val serverName: String, val devi
  */
 @Composable
 fun HouseSwitcherDialog(items: List<HouseSwitcherItem>, onSelectServer: (Int) -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalHAColorScheme.current
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = colors.colorSurfaceDefault,
+        titleContentColor = colors.colorTextPrimary,
+        textContentColor = colors.colorTextPrimary,
         title = {
             Text(
                 text = stringResource(commonR.string.house_switcher_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = HATextStyle.HeadlineMedium,
+                color = colors.colorTextPrimary,
             )
         },
         text = {
@@ -72,7 +81,10 @@ fun HouseSwitcherDialog(items: List<HouseSwitcherItem>, onSelectServer: (Int) ->
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(commonR.string.cancel))
+                Text(
+                    text = stringResource(commonR.string.cancel),
+                    color = colors.colorTextLink,
+                )
             }
         },
     )
@@ -80,12 +92,9 @@ fun HouseSwitcherDialog(items: List<HouseSwitcherItem>, onSelectServer: (Int) ->
 
 @Composable
 private fun HouseServerCard(item: HouseSwitcherItem, onClick: () -> Unit) {
+    val colors = LocalHAColorScheme.current
     val containerColor = if (item.isActive) ACTIVE_GREEN_BG else Color.Transparent
-    val borderColor = if (item.isActive) {
-        ACTIVE_GREEN_BORDER
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
+    val borderColor = if (item.isActive) ACTIVE_GREEN_BORDER else colors.colorBorderNeutralNormal
 
     OutlinedCard(
         shape = RoundedCornerShape(14.dp),
@@ -104,19 +113,16 @@ private fun HouseServerCard(item: HouseSwitcherItem, onClick: () -> Unit) {
             Icon(
                 imageVector = Mdi.Home.rememberImageVector(),
                 contentDescription = null,
-                tint = if (item.isActive) {
-                    Color(0xFF2E7D32)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                tint = if (item.isActive) ACTIVE_GREEN_ICON else colors.colorTextSecondary,
                 modifier = Modifier.size(28.dp),
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.serverName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = HATextStyle.Body,
                     fontWeight = if (item.isActive) FontWeight.SemiBold else FontWeight.Medium,
+                    color = colors.colorTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -124,7 +130,7 @@ private fun HouseServerCard(item: HouseSwitcherItem, onClick: () -> Unit) {
                     Text(
                         text = item.deviceName,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.colorTextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
