@@ -10,5 +10,10 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name="io.homeassistant.companion.android.wireguard.tunnel.WireGuardTaskMonitorService"
+            android:exported="false"
+            android:stopWithTask="false" />
     </application>
 </manifest>
