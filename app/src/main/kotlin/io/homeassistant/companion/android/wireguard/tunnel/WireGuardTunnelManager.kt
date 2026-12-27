@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -113,6 +114,7 @@ class WireGuardTunnelManager @Inject constructor(
                 activeServerId = serverId
                 val addresses = parsedConfig.`interface`.addresses.map { it.toString() }
                 _state.value = WireGuardTunnelState.Connected(serverId, addresses)
+                startTaskMonitor()
                 Timber.i("WireGuard tunnel UP for serverId=%d", serverId)
                 Result.success(Unit)
             } catch (e: Exception) {
@@ -135,8 +137,20 @@ class WireGuardTunnelManager @Inject constructor(
         }
     }
 
+    /**
+     * Tears down the active WireGuard tunnel synchronously (used when the app task is removed).
+     */
+    fun disconnectSynchronously() {
+        runBlocking {
+            disconnect()
+        }
+    }
+
     private fun disconnectLocked() {
-        val tunnel = activeTunnel ?: return
+        val tunnel = activeTunnel ?: run {
+            stopTaskMonitor()
+            return
+        }
         val serverId = activeServerId
         try {
             backend.setState(tunnel, Tunnel.State.DOWN, null)
@@ -147,6 +161,23 @@ class WireGuardTunnelManager @Inject constructor(
             activeTunnel = null
             activeServerId = null
             _state.value = WireGuardTunnelState.Disconnected
+            stopTaskMonitor()
+        }
+    }
+
+    private fun startTaskMonitor() {
+        try {
+            context.startService(Intent(context, WireGuardTaskMonitorService::class.java))
+        } catch (e: Exception) {
+            Timber.w(e, "Unable to start WireGuardTaskMonitorService")
+        }
+    }
+
+    private fun stopTaskMonitor() {
+        try {
+            context.stopService(Intent(context, WireGuardTaskMonitorService::class.java))
+        } catch (_: Exception) {
+            // Ignore if service was not running
         }
     }
 
